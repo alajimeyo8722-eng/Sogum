@@ -499,7 +499,7 @@
         btnLift: ["low", "mid", "high"].includes(store.get("ft_btnLift", "mid")) ? store.get("ft_btnLift", "mid") : "mid",
         showCs: store.get("ft_showCs", "1") !== "0",
         sound: store.get("ft_sound", "1") !== "0",
-        autoFs: store.get("ft_autoFs", "1") !== "0",
+        autoFs: store.get("ft_autoFs_v2", "0") !== "0",
         running: false,
         finished: false,
         elapsedMs: 0,
@@ -776,7 +776,7 @@
             const el = document.documentElement;
             let p;
             try {
-              p = el.requestFullscreen({ navigationUI: "hide" });
+              p = el.requestFullscreen({ navigationUI: "show" });
             } catch (_) {
               p = el.requestFullscreen();
             }
@@ -805,11 +805,11 @@
       toggleFs.addEventListener("click", () => {
         if (document.fullscreenElement || state.autoFs) {
           state.autoFs = false;
-          store.set("ft_autoFs", "0");
+          store.set("ft_autoFs_v2", "0");
           try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {}
         } else {
           state.autoFs = true;
-          store.set("ft_autoFs", "1");
+          store.set("ft_autoFs_v2", "1");
           enterFullscreen();
         }
         setTimeout(syncSheetUI, 120);
