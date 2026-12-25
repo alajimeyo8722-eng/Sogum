@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#000000" />
+  <title>전체화면 타이머</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #ffffff;
+      --ghost: rgba(255, 255, 255, 0.075);
+      --border: rgba(255, 255, 255, 0.28);
+      --btn-bg: #0c0c0c;
+      --btn-bg-active: #1f1f1f;
+      --btn-bg-running: #161616;
+      --muted: rgba(255, 255, 255, 0.62);
+      --sheet-bg: #111111;
+      --sheet-border: rgba(255, 255, 255, 0.16);
+      --btn-h: 88px;
+      --btn-icon: 38px;
+      --btn-gap: 14px;
+      --btn-lift: clamp(88px, 15dvh, 170px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 100dvh;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+    }
+
+    .display-wrap {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      cursor: pointer;
+    }
+
+    .mode-pill {
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      margin-bottom: 18px;
+      min-height: 20px;
+      opacity: 0.9;
+    }
+
+    .mode-pill.finished {
+      color: #ff6b6b;
+      font-weight: 600;
+    }
+
+    .clock {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 0.08em;
+      line-height: 1;
+      font-family: "DSEG7 Classic", "SFMono-Regular", Consolas, monospace;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      padding: 0 4px;
+    }
+
+    .clock-main {
+      position: relative;
+      font-size: clamp(46px, 16.5vw, 180px);
+      letter-spacing: 0.02em;
+    }
+
+    .clock-cs {
+      position: relative;
+      font-size: clamp(20px, 6.2vw, 68px);
+      margin-bottom: 0.06em;
+      letter-spacing: 0.02em;
+    }
+
+    .clock-cs.hidden {
+      display: none;
+    }
+
+    .clock-ghost {
+      color: var(--ghost);
+      pointer-events: none;
+    }
+
+    .clock-live {
+      position: absolute;
+      inset: 0;
+      color: var(--fg);
+    }
+
+    .clock.finished .clock-live {
+      animation: blink 0.9s steps(2, start) infinite;
+      color: #ff5f5f;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0.25; }
+    }
+
+    .controls-area {
+      width: 100%;
+      max-width: 720px;
+      padding: 0 4px;
+      margin-bottom: var(--btn-lift);
+      transition: margin-bottom 0.2s ease;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--btn-gap);
+      width: 100%;
+    }
+
+    .ctrl-btn {
+      height: var(--btn-h);
+      min-height: 44px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--btn-bg);
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.95);
+      background: var(--btn-bg-active);
+      border-color: rgba(255, 255, 255, 0.72);
+    }
+
+    .ctrl-btn.running {
+      border-color: rgba(255, 255, 255, 0.85);
+      background: var(--btn-bg-running);
+    }
+
+    .ctrl-btn svg.glyph {
+      width: var(--btn-icon);
+      height: var(--btn-icon);
+      display: block;
+    }
+
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 12px max(16px, env(safe-area-inset-bottom));
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+
+    .backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: var(--sheet-bg);
+      border: 1px solid var(--sheet-border);
+      border-radius: 22px;
+      padding: 20px 18px 18px;
+      color: var(--fg);
+      transform: translateY(18px);
+      transition: transform 0.2s ease;
+    }
+
+    .backdrop.open .sheet {
+      transform: translateY(0);
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .sheet-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .icon-close {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--sheet-border);
+      background: #1a1a1a;
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .group { margin-bottom: 18px; }
+    .group:last-child { margin-bottom: 0; }
+    .group-label { font-size: 13px; color: var(--muted); margin-bottom: 8px; font-weight: 500; }
+    .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .seg.three { grid-template-columns: repeat(3, 1fr); }
+
+    .chip {
+      min-height: 46px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--sheet-border);
+      background: #1a1a1a;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: #ffffff;
+      color: #000000;
+      border-color: #ffffff;
+      font-weight: 700;
+    }
+
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .time-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .time-field { display: flex; flex-direction: column; gap: 4px; }
+    .time-field span { font-size: 12px; color: var(--muted); text-align: center; }
+    .time-field input {
+      width: 100%;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--sheet-border);
+      background: #080808;
+      color: var(--fg);
+      font-family: monospace;
+      font-size: 18px;
+      font-weight: 600;
+      text-align: center;
+      padding: 0 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 50px;
+      padding: 6px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .toggle-row:first-of-type { border-top: none; }
+    .toggle-text { font-size: 15px; font-weight: 500; }
+
+    .switch {
+      min-width: 58px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--sheet-border);
+      background: #232323;
+      position: relative;
+      cursor: pointer;
+      padding: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.16s ease;
+    }
+    .switch.on { background: #ffffff; border-color: #ffffff; }
+    .switch.on::after { background: #000000; transform: translateX(24px); }
+
+    .done-btn {
+      width: 100%;
+      height: 52px;
+      margin-top: 14px;
+      border-radius: 14px;
+      border: none;
+      background: #ffffff;
+      color: #000000;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (orientation: landscape) and (max-height: 560px) {
+      .mode-pill { margin-bottom: 10px; }
+      .clock-main { font-size: clamp(64px, 34dvh, 220px); }
+      .clock-cs { font-size: clamp(28px, 14dvh, 88px); }
+      .controls-area { margin-bottom: clamp(20px, 6dvh, 48px); }
+      .ctrl-btn { height: min(var(--btn-h), 72px); }
+    }
+  </style>
+</head>
+<body>
+  <main class="display-wrap" id="displayWrap" aria-label="타이머 화면">
+    <div class="mode-pill" id="modePill">스톱워치</div>
+    <div class="clock" id="clock" aria-live="off">
+      <div class="clock-main">
+        <span class="clock-ghost" id="mainGhost">88:88</span>
+        <span class="clock-live" id="mainLive">00:00</span>
+      </div>
+      <div class="clock-cs" id="csWrap">
+        <span class="clock-ghost">88</span>
+        <span class="clock-live" id="csLive">00</span>
+      </div>
+    </div>
+  </main>
+
+  <section class="controls-area" id="controlsArea" aria-label="타이머 버튼">
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="playBtn" aria-label="시작">
+        <svg class="glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/>
+        </svg>
+      </button>
+      <button type="button" class="ctrl-btn" id="resetBtn" aria-label="리셋">
+        <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+          <path d="M3 3v5h5"/>
+        </svg>
+      </button>
+      <button type="button" class="ctrl-btn" id="pauseBtn" aria-label="일시 멈춤">
+        <svg class="glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="4" width="4.5" height="16" rx="1"/>
+          <rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <div class="backdrop" id="backdrop" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="sheetTitle">타이머 설정</h2>
+        <button type="button" class="icon-close" id="closeBtn" aria-label="닫기">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="group">
+        <div class="group-label">모드</div>
+        <div class="seg">
+          <button type="button" class="chip" data-mode="stopwatch">스톱워치</button>
+          <button type="button" class="chip" data-mode="countdown">카운트다운</button>
+        </div>
+      </div>
+
+      <div class="group hidden" id="countdownGroup">
+        <div class="group-label">카운트다운 시간</div>
+        <div class="preset-grid">
+          <button type="button" class="chip" data-preset="60">1분</button>
+          <button type="button" class="chip" data-preset="180">3분</button>
+          <button type="button" class="chip" data-preset="300">5분</button>
+          <button type="button" class="chip" data-preset="600">10분</button>
+          <button type="button" class="chip" data-preset="900">15분</button>
+          <button type="button" class="chip" data-preset="1800">30분</button>
+        </div>
+        <div class="time-inputs">
+          <label class="time-field">
+            <span>시</span>
+            <input type="number" id="inHours" min="0" max="99" inputmode="numeric" value="0" />
+          </label>
+          <label class="time-field">
+            <span>분</span>
+            <input type="number" id="inMins" min="0" max="59" inputmode="numeric" value="5" />
+          </label>
+          <label class="time-field">
+            <span>초</span>
+            <input type="number" id="inSecs" min="0" max="59" inputmode="numeric" value="0" />
+          </label>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">버튼 크기</div>
+        <div class="seg three">
+          <button type="button" class="chip" data-size="normal">보통</button>
+          <button type="button" class="chip" data-size="large">크게</button>
+          <button type="button" class="chip" data-size="xlarge">아주 크게</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">버튼 위치 (아래에서 띄움)</div>
+        <div class="seg three">
+          <button type="button" class="chip" data-lift="low">낮게</button>
+          <button type="button" class="chip" data-lift="mid">높게</button>
+          <button type="button" class="chip" data-lift="high">아주 높게</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="toggle-row">
+          <span class="toggle-text">0.01초 표시</span>
+          <button type="button" class="switch" id="toggleCs" aria-label="0.01초 표시"></button>
+        </div>
+        <div class="toggle-row">
+          <span class="toggle-text">완료 알림음</span>
+          <button type="button" class="switch" id="toggleSound" aria-label="완료 알림음"></button>
+        </div>
+        <div class="toggle-row">
+          <span class="toggle-text">브라우저 전체화면</span>
+          <button type="button" class="switch" id="toggleFs" aria-label="브라우저 전체화면"></button>
+        </div>
+      </div>
+
+      <button type="button" class="done-btn" id="doneBtn">적용</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const store = {
+        get(k, fallback) {
+          try {
+            const v = localStorage.getItem(k);
+            return v === null ? fallback : v;
+          } catch (_) {
+            return fallback;
+          }
+        },
+        set(k, v) {
+          try { localStorage.setItem(k, String(v)); } catch (_) {}
+        }
+      };
+
+      const state = {
+        mode: store.get("ft_mode", "stopwatch") === "countdown" ? "countdown" : "stopwatch",
+        countdownSec: Math.max(1, parseInt(store.get("ft_countdownSec", "300"), 10) || 300),
+        btnSize: ["normal", "large", "xlarge"].includes(store.get("ft_btnSize", "large")) ? store.get("ft_btnSize", "large") : "large",
+        btnLift: ["low", "mid", "high"].includes(store.get("ft_btnLift", "mid")) ? store.get("ft_btnLift", "mid") : "mid",
+        showCs: store.get("ft_showCs", "1") !== "0",
+        sound: store.get("ft_sound", "1") !== "0",
+        autoFs: store.get("ft_autoFs", "1") !== "0",
+        running: false,
+        finished: false,
+        elapsedMs: 0,
+        startPerf: 0,
+        rafId: null,
+        wakeLock: null
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const clock = $("clock");
+      const modePill = $("modePill");
+      const mainGhost = $("mainGhost");
+      const mainLive = $("mainLive");
+      const csWrap = $("csWrap");
+      const csLive = $("csLive");
+      const playBtn = $("playBtn");
+      const resetBtn = $("resetBtn");
+      const pauseBtn = $("pauseBtn");
+      const displayWrap = $("displayWrap");
+      const backdrop = $("backdrop");
+      const closeBtn = $("closeBtn");
+      const doneBtn = $("doneBtn");
+      const countdownGroup = $("countdownGroup");
+      const inHours = $("inHours");
+      const inMins = $("inMins");
+      const inSecs = $("inSecs");
+      const toggleCs = $("toggleCs");
+      const toggleSound = $("toggleSound");
+      const toggleFs = $("toggleFs");
+
+      const pad2 = (n) => String(Math.floor(n)).padStart(2, "0");
+
+      function applyButtonLayout() {
+        const root = document.documentElement.style;
+        if (state.btnSize === "normal") {
+          root.setProperty("--btn-h", "64px");
+          root.setProperty("--btn-icon", "28px");
+        } else if (state.btnSize === "xlarge") {
+          root.setProperty("--btn-h", "108px");
+          root.setProperty("--btn-icon", "46px");
+        } else {
+          root.setProperty("--btn-h", "88px");
+          root.setProperty("--btn-icon", "38px");
+        }
+        if (state.btnLift === "low") {
+          root.setProperty("--btn-lift", "clamp(24px, 5dvh, 52px)");
+        } else if (state.btnLift === "high") {
+          root.setProperty("--btn-lift", "clamp(140px, 23dvh, 250px)");
+        } else {
+          root.setProperty("--btn-lift", "clamp(88px, 15dvh, 170px)");
+        }
+      }
+
+      function formatDuration(ms) {
+        const clamped = Math.max(0, ms);
+        const totalCs = Math.floor(clamped / 10);
+        const cs = totalCs % 100;
+        const totalSec = Math.floor(totalCs / 100);
+        const secs = totalSec % 60;
+        const totalMin = Math.floor(totalSec / 60);
+        const mins = totalMin % 60;
+        const hours = Math.floor(totalMin / 60);
+        if (hours > 0) {
+          return { main: `${pad2(hours)}:${pad2(mins)}`, sub: pad2(secs), ghost: "88:88", showSub: true };
+        }
+        return { main: `${pad2(mins)}:${pad2(secs)}`, sub: pad2(cs), ghost: "88:88", showSub: state.showCs };
+      }
+
+      function getCurrentDisplayMs() {
+        const rawElapsed = state.running
+          ? state.elapsedMs + (performance.now() - state.startPerf)
+          : state.elapsedMs;
+        if (state.mode === "countdown") {
+          return Math.max(0, state.countdownSec * 1000 - rawElapsed);
+        }
+        return rawElapsed;
+      }
+
+      function render() {
+        const f = formatDuration(getCurrentDisplayMs());
+        mainGhost.textContent = f.ghost;
+        mainLive.textContent = f.main;
+        csLive.textContent = f.sub;
+        csWrap.classList.toggle("hidden", !f.showSub);
+        clock.classList.toggle("finished", state.finished);
+
+        if (state.finished) {
+          modePill.textContent = "시간 종료";
+          modePill.classList.add("finished");
+        } else if (state.mode === "countdown") {
+          const total = state.countdownSec;
+          const h = Math.floor(total / 3600);
+          const m = Math.floor((total % 3600) / 60);
+          const s = total % 60;
+          const parts = [];
+          if (h) parts.push(`${h}시간`);
+          if (m) parts.push(`${m}분`);
+          if (s || !parts.length) parts.push(`${s}초`);
+          modePill.textContent = `카운트다운 · ${parts.join(" ")}`;
+          modePill.classList.remove("finished");
+        } else {
+          modePill.textContent = "스톱워치";
+          modePill.classList.remove("finished");
+        }
+
+        playBtn.classList.toggle("running", state.running);
+        pauseBtn.classList.toggle("running", !state.running && state.elapsedMs > 0 && !state.finished);
+      }
+
+      function beep() {
+        if (!state.sound) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        try {
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [0, 0.22, 0.44].forEach((offset) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(880, now + offset);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.22, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.17);
+          });
+          setTimeout(() => { try { ctx.close(); } catch (_) {} }, 1000);
+        } catch (_) {}
+      }
+
+      async function requestWakeLock() {
+        try {
+          if ("wakeLock" in navigator && !state.wakeLock) {
+            state.wakeLock = await navigator.wakeLock.request("screen");
+            state.wakeLock.addEventListener("release", () => { state.wakeLock = null; });
+          }
+        } catch (_) {}
+      }
+
+      function releaseWakeLock() {
+        try {
+          if (state.wakeLock) { state.wakeLock.release(); state.wakeLock = null; }
+        } catch (_) {}
+      }
+
+      function tick() {
+        if (!state.running) return;
+        const rawElapsed = state.elapsedMs + (performance.now() - state.startPerf);
+        if (state.mode === "countdown" && rawElapsed >= state.countdownSec * 1000) {
+          state.elapsedMs = state.countdownSec * 1000;
+          state.running = false;
+          state.finished = true;
+          releaseWakeLock();
+          render();
+          beep();
+          return;
+        }
+        render();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function startTimer() {
+        if (state.running) return;
+        if (state.finished) { state.elapsedMs = 0; state.finished = false; }
+        state.startPerf = performance.now();
+        state.running = true;
+        requestWakeLock();
+        render();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function pauseTimer() {
+        if (!state.running) return;
+        state.elapsedMs += performance.now() - state.startPerf;
+        state.running = false;
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        releaseWakeLock();
+        render();
+      }
+
+      function resetTimer() {
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        state.running = false;
+        state.finished = false;
+        state.elapsedMs = 0;
+        releaseWakeLock();
+        render();
+      }
+
+      function syncSheetUI() {
+        document.querySelectorAll("[data-mode]").forEach((el) => el.classList.toggle("active", el.dataset.mode === state.mode));
+        document.querySelectorAll("[data-size]").forEach((el) => el.classList.toggle("active", el.dataset.size === state.btnSize));
+        document.querySelectorAll("[data-lift]").forEach((el) => el.classList.toggle("active", el.dataset.lift === state.btnLift));
+        countdownGroup.classList.toggle("hidden", state.mode !== "countdown");
+        inHours.value = Math.floor(state.countdownSec / 3600);
+        inMins.value = Math.floor((state.countdownSec % 3600) / 60);
+        inSecs.value = state.countdownSec % 60;
+        document.querySelectorAll("[data-preset]").forEach((el) => el.classList.toggle("active", parseInt(el.dataset.preset, 10) === state.countdownSec));
+        toggleCs.classList.toggle("on", state.showCs);
+        toggleSound.classList.toggle("on", state.sound);
+        if (toggleFs) toggleFs.classList.toggle("on", state.autoFs || !!document.fullscreenElement);
+      }
+
+      function openSettings() {
+        syncSheetUI();
+        backdrop.classList.add("open");
+        backdrop.setAttribute("aria-hidden", "false");
+      }
+
+      function closeSettings() {
+        backdrop.classList.remove("open");
+        backdrop.setAttribute("aria-hidden", "true");
+      }
+
+      function applyTimeInputs() {
+        const h = Math.max(0, Math.min(99, parseInt(inHours.value, 10) || 0));
+        const m = Math.max(0, Math.min(59, parseInt(inMins.value, 10) || 0));
+        const s = Math.max(0, Math.min(59, parseInt(inSecs.value, 10) || 0));
+        const total = h * 3600 + m * 60 + s;
+        if (total > 0) { state.countdownSec = total; store.set("ft_countdownSec", total); }
+      }
+
+      playBtn.addEventListener("click", startTimer);
+      resetBtn.addEventListener("click", resetTimer);
+      pauseBtn.addEventListener("click", pauseTimer);
+      displayWrap.addEventListener("click", openSettings);
+      closeBtn.addEventListener("click", closeSettings);
+      backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeSettings(); });
+
+      doneBtn.addEventListener("click", () => {
+        if (state.mode === "countdown") { applyTimeInputs(); resetTimer(); }
+        closeSettings();
+        render();
+      });
+
+      document.querySelectorAll("[data-mode]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const next = el.dataset.mode;
+          if (state.mode !== next) { state.mode = next; store.set("ft_mode", next); resetTimer(); }
+          syncSheetUI();
+        });
+      });
+
+      document.querySelectorAll("[data-preset]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const sec = parseInt(el.dataset.preset, 10);
+          state.countdownSec = sec;
+          store.set("ft_countdownSec", sec);
+          resetTimer();
+          syncSheetUI();
+        });
+      });
+
+      [inHours, inMins, inSecs].forEach((input) => {
+        input.addEventListener("change", () => { applyTimeInputs(); resetTimer(); syncSheetUI(); });
+      });
+
+      document.querySelectorAll("[data-size]").forEach((el) => {
+        el.addEventListener("click", () => { state.btnSize = el.dataset.size; store.set("ft_btnSize", state.btnSize); applyButtonLayout(); syncSheetUI(); });
+      });
+
+      document.querySelectorAll("[data-lift]").forEach((el) => {
+        el.addEventListener("click", () => { state.btnLift = el.dataset.lift; store.set("ft_btnLift", state.btnLift); applyButtonLayout(); syncSheetUI(); });
+      });
+
+      toggleCs.addEventListener("click", () => { state.showCs = !state.showCs; store.set("ft_showCs", state.showCs ? "1" : "0"); syncSheetUI(); render(); });
+      toggleSound.addEventListener("click", () => { state.sound = !state.sound; store.set("ft_sound", state.sound ? "1" : "0"); syncSheetUI(); });
+      function enterFullscreen() {
+        try {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            const p = document.documentElement.requestFullscreen();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      function onFirstGesture(e) {
+        if (e.target && e.target.closest && e.target.closest("#toggleFs")) return;
+        if (state.autoFs && !document.fullscreenElement) {
+          enterFullscreen();
+        }
+      }
+
+      document.addEventListener("pointerdown", onFirstGesture, { passive: true });
+      document.addEventListener("click", onFirstGesture, { passive: true });
+
+      toggleFs.addEventListener("click", () => {
+        if (document.fullscreenElement || state.autoFs) {
+          state.autoFs = false;
+          store.set("ft_autoFs", "0");
+          try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {}
+        } else {
+          state.autoFs = true;
+          store.set("ft_autoFs", "1");
+          enterFullscreen();
+        }
+        setTimeout(syncSheetUI, 120);
+      });
+      document.addEventListener("fullscreenchange", syncSheetUI);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && state.running) { requestWakeLock(); render(); }
+      });
+
+      applyButtonLayout();
+      render();
+      if (state.autoFs) enterFullscreen();
+    })();
+  </script>
+</body>
+</html>
