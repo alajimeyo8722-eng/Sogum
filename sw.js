@@ -1,10 +1,11 @@
-const CACHE_NAME = 'fullscreen-timer-v2';
+const CACHE_NAME = 'fullscreen-timer-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './fonts/DSEG7Classic-Bold.woff2'
 ];
 
 self.addEventListener('install', (event) => {
